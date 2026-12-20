@@ -1175,6 +1175,13 @@ extern "C" const char* darwin_locale_charset() { return "UTF-8"; }
 // fields and whose own getc_unlocked / putc_unlocked work on them the same way, so the two calls hand on to those (the
 // refill or flush resets the counts the macro already lowered). Ren'Py's Python reads its scripts this way, between
 // flockfile and funlockfile (Doki Doki Literature Club Plus: "Non-UTF-8 code starting with '\xc0'" on the stubs).
+// inet_pton / inet_ntop take the address family: Darwin's AF_INET6 is 30, bionic's is 10. Passed through, bionic
+// fails with EAFNOSUPPORT (Darwin errno 47) for every IPv6 address: Unity's curl logs "sa_addr inet_ntop() failed
+// with errno 47" and Mono's resolver ends in NameResolutionFailure (Magic The Gathering Arena, log of 2026-12-20).
+extern "C" int darwin_inet_pton(int af, const char* src, void* dst) { return inet_pton(af == 30 ? AF_INET6 : af, src, dst); }
+extern "C" const char* darwin_inet_ntop(int af, const void* src, char* dst, socklen_t size) {
+    return inet_ntop(af == 30 ? AF_INET6 : af, src, dst, size);
+}
 extern "C" int darwin___srget(FILE* fp) { return getc_unlocked(fp); }
 extern "C" int darwin___swbuf(int c, FILE* fp) { return putc_unlocked(c, fp); }
 
@@ -2604,8 +2611,8 @@ void register_darwin_symbols(
     reg("_getaddrinfo", &getaddrinfo);  // EAI_* codes are returned (bionic uses the BSD numbers Darwin has)
     reg("_freeaddrinfo", &freeaddrinfo);
     reg("_gethostname", errno_synced<&gethostname, Fails::kMinusOne>);
-    reg("_inet_pton", errno_synced<&inet_pton, Fails::kMinusOne>);
-    reg("_inet_ntop", errno_synced<&inet_ntop, Fails::kNull>);
+    reg("_inet_pton", errno_synced<&darwin_inet_pton, Fails::kMinusOne>);
+    reg("_inet_ntop", errno_synced<&darwin_inet_ntop, Fails::kNull>);
     // Imports left unresolved in the Hollow Knight: Silksong log of 2026-12-13 (GOG Galaxy's libGalaxy.dylib, Mono's
     // libmono-native.dylib, UnityPlayer) that bionic has with the same arguments and meaning: an in_addr is four bytes
     // in a register on both sides, an interface index and a name buffer of IF_NAMESIZE (16) are the same, sync takes
